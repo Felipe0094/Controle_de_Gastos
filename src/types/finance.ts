@@ -2,6 +2,8 @@ export type PaymentStatus = 'paid' | 'unpaid' | 'pending';
 
 export type PaymentCategory = 'BOLETOS' | 'PIX' | 'OUTROS';
 
+export type ExpenseType = 'fixed' | 'temporary';
+
 export interface IncomeSource {
   id: string;
   name: string;
@@ -12,6 +14,7 @@ export interface Expense {
   id: string;
   name: string;
   category: PaymentCategory;
+  type: ExpenseType;
   amounts: Record<string, number>; // month key -> amount
   status: Record<string, PaymentStatus>; // month key -> status
 }
