@@ -1,10 +1,11 @@
-import { MONTH_KEYS, MONTHS, formatCurrency } from '@/types/finance';
+import { MONTH_KEYS, MONTHS } from '@/types/finance';
 import { useFinancialData } from '@/hooks/useFinancialData';
 import { MonthCard } from '@/components/MonthCard';
 import { SummaryCards } from '@/components/SummaryCards';
-import { AddExpenseDialog } from '@/components/AddExpenseDialog';
 import { useState } from 'react';
-import { Wallet } from 'lucide-react';
+import { Wallet, Settings } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 
 const Index = () => {
   const finance = useFinancialData();
@@ -18,7 +19,6 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="border-b border-border bg-card sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -30,10 +30,12 @@ const Index = () => {
               <p className="text-xs text-muted-foreground">{finance.data.year}</p>
             </div>
           </div>
-          <AddExpenseDialog
-            onAddExpense={finance.addExpense}
-            onAddIncome={finance.addIncome}
-          />
+          <Link to="/despesas">
+            <Button variant="outline" size="sm" className="gap-1.5">
+              <Settings className="w-4 h-4" />
+              Gerenciar
+            </Button>
+          </Link>
         </div>
       </header>
 
@@ -41,7 +43,6 @@ const Index = () => {
         {/* Month selector */}
         <div className="flex gap-1.5 overflow-x-auto pb-2 scrollbar-hide">
           {MONTH_KEYS.map((key, i) => {
-            const hasExpenses = finance.data.expenses.some(e => e.amounts[key] > 0);
             const unpaid = finance.getUnpaidExpenses(key);
             return (
               <button
@@ -51,9 +52,7 @@ const Index = () => {
                   px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all
                   ${selectedMonth === key
                     ? 'bg-primary text-primary-foreground shadow-md'
-                    : hasExpenses
-                      ? 'bg-card text-foreground hover:bg-secondary border border-border'
-                      : 'bg-muted text-muted-foreground hover:bg-secondary'
+                    : 'bg-card text-foreground hover:bg-secondary border border-border'
                   }
                 `}
               >
@@ -68,19 +67,8 @@ const Index = () => {
           })}
         </div>
 
-        {/* Summary */}
-        <SummaryCards
-          monthKey={selectedMonth}
-          monthName={monthName}
-          finance={finance}
-        />
-
-        {/* Expense details */}
-        <MonthCard
-          monthKey={selectedMonth}
-          monthName={monthName}
-          finance={finance}
-        />
+        <SummaryCards monthKey={selectedMonth} monthName={monthName} finance={finance} />
+        <MonthCard monthKey={selectedMonth} monthName={monthName} finance={finance} />
       </main>
     </div>
   );
