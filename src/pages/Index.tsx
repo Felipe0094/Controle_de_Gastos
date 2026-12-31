@@ -63,11 +63,11 @@ const Index = () => {
                   <ChevronRight className="w-4 h-4" />
                 </Button>
               </div>
-                <h1 className="text-xl font-bold font-display">Controle de Gastos</h1>
+                <h1 className="text-xl font-bold font-display">Planejamento Financeiro</h1>
               </div>
             </div>
           </div>
-          <Link to="/despesas">
+          <Link to="/planejamento/despesas">
             <Button variant="outline" size="sm" className="gap-1.5">
               <Settings className="w-4 h-4" />
               Gerenciar

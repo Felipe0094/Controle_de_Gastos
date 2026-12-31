@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -208,9 +208,10 @@ const App = () => (
       <BrowserRouter>
         <EnvironmentBar />
         <Routes>
-          <Route path="/cartao" element={<MetaCartao />} />
+          <Route path="/" element={<MetaCartao />} />
+          <Route path="/cartao" element={<Navigate to="/" replace />} />
           <Route
-            path="/"
+            path="/planejamento"
             element={
               <AuthGate>
                 <Index />
@@ -218,7 +219,7 @@ const App = () => (
             }
           />
           <Route
-            path="/despesas"
+            path="/planejamento/despesas"
             element={
               <AuthGate>
                 <ManageExpenses />
