@@ -10,12 +10,6 @@ import { perguntarParaIA, type MensagemIA } from '@/lib/ai';
 import { useVoz } from '@/hooks/useVoz';
 import { cn } from '@/lib/utils';
 
-const SUGESTOES = [
-  'Como está meu orçamento neste mês?',
-  'Quanto ainda falta pagar e o que devo priorizar?',
-  'Minha fatura do cartão está dentro do planejamento?',
-];
-
 const AssistenteIA = () => {
   const [mensagens, setMensagens] = useState<MensagemIA[]>([]);
   const [texto, setTexto] = useState('');
@@ -115,24 +109,10 @@ const AssistenteIA = () => {
 
       <div className="px-4 sm:px-5 py-4 space-y-3">
         {mensagens.length === 0 && (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Pergunte sobre seu orçamento, contas pendentes, fatura do cartão ou saldo em conta. Você
-              pode falar pelo microfone e ouvir a resposta em áudio.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {SUGESTOES.map(sugestao => (
-                <button
-                  key={sugestao}
-                  type="button"
-                  onClick={() => enviar(sugestao)}
-                  className="rounded-full border border-border bg-secondary/60 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
-                >
-                  {sugestao}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Pergunte sobre seu orçamento, contas pendentes, fatura do cartão ou saldo em conta. Você
+            pode falar pelo microfone e ouvir a resposta em áudio.
+          </p>
         )}
 
         <div className="space-y-3 max-h-[420px] overflow-y-auto">
