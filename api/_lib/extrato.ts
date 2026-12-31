@@ -112,7 +112,7 @@ async function chamarGemini(apiKey: string, partes: Json[]): Promise<Json> {
     contents: [{ role: 'user', parts: partes }],
     generationConfig: {
       temperature: 0,
-      maxOutputTokens: 8192,
+      maxOutputTokens: 16384,
       responseMimeType: 'application/json',
       responseSchema: ESQUEMA,
     },
@@ -184,6 +184,15 @@ function limparLancamentos(brutos: unknown): LancamentoExtrato[] {
     .filter(l => l.data && l.valor !== 0 && l.descricao);
 }
 
+// A IA às vezes embrulha o JSON em texto/cercas markdown (```json ... ```).
+// Aqui isolamos o objeto JSON de dentro da resposta bruta.
+function extrairJson(bruto: string): string {
+  const semCerca = bruto.replace(/```[a-z]*\s*/gi, '').trim();
+  const inicio = semCerca.indexOf('{');
+  const fim = semCerca.lastIndexOf('}');
+  return inicio !== -1 && fim > inicio ? semCerca.slice(inicio, fim + 1) : semCerca;
+}
+
 export async function analisarExtrato(entrada: {
   texto?: string;
   imagens?: string[];
@@ -212,20 +221,31 @@ export async function analisarExtrato(entrada: {
   });
 
   const resposta = await chamarGemini(apiKey, partes);
-  const conteudo = resposta?.candidates?.[0]?.content?.parts
+  const candidato = resposta?.candidates?.[0];
+  const motivo = typeof candidato?.finishReason === 'string' ? candidato.finishReason : '';
+  const conteudo = candidato?.content?.parts
     ?.filter((p: Json) => typeof p?.text === 'string')
     .map((p: Json) => p.text)
     .join('');
 
   if (!conteudo) {
+    console.error('[extrato] a IA não devolveu texto', { motivo, resposta });
     throw new Error('A IA não devolveu os dados do extrato. Tente novamente.');
   }
 
   let dados: Json;
   try {
-    dados = JSON.parse(conteudo) as Json;
+    dados = JSON.parse(extrairJson(conteudo)) as Json;
   } catch {
-    throw new Error('A IA devolveu uma resposta inesperada para o extrato.');
+    console.error('[extrato] resposta inesperada da IA', { motivo, bruto: conteudo.slice(0, 3000) });
+    if (motivo === 'MAX_TOKENS') {
+      throw new Error(
+        'O extrato tem lançamentos demais e a resposta da IA foi cortada. Importe um PDF com um período menor.',
+      );
+    }
+    throw new Error(
+      `A IA devolveu uma resposta inesperada para o extrato${motivo ? ` (${motivo})` : ''}. Tente novamente.`,
+    );
   }
 
   return {
