@@ -28,6 +28,7 @@ export const supabaseCartao =
     ? createClient(supabaseUrl, supabaseAnonKey, {
         auth: {
           storage: semSessao,
+          storageKey: 'cartao-anon',
           persistSession: false,
           autoRefreshToken: false,
           detectSessionInUrl: false,
