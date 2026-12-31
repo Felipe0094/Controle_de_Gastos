@@ -3,15 +3,19 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 
-// Em produção quem responde /api/chat é a função serverless da Vercel (api/chat.ts).
-// No dev, este middleware faz o mesmo papel, reaproveitando o MESMO arquivo do servidor,
-// para a GEMINI_API_KEY nunca ser enviada ao navegador.
-function apiChatDev(): Plugin {
+// Em produção quem responde /api/* são as funções serverless da Vercel
+// (api/chat.ts e api/extrato.ts). No dev, este middleware faz o mesmo papel
+// reaproveitando os MESMOS arquivos do servidor, para a GEMINI_API_KEY nunca ser
+// enviada ao navegador.
+const ROTAS_API = ["/api/chat", "/api/extrato"];
+
+function apiDev(): Plugin {
   return {
-    name: "api-chat-dev",
+    name: "api-dev",
     configureServer(server) {
-      server.middlewares.use("/api/chat", (req, res, next) => {
-        if (req.method !== "POST") {
+      server.middlewares.use((req, res, next) => {
+        const rota = (req.url || "").split("?")[0];
+        if (!ROTAS_API.includes(rota)) {
           next();
           return;
         }
@@ -21,20 +25,27 @@ function apiChatDev(): Plugin {
           corpo += parte;
         });
         req.on("end", async () => {
-          const enviar = (status: number, dados: unknown) => {
-            res.statusCode = status;
-            res.setHeader("Content-Type", "application/json; charset=utf-8");
-            res.end(JSON.stringify(dados));
+          const responder = {
+            statusCode: 200,
+            status(codigo: number) {
+              this.statusCode = codigo;
+              return this;
+            },
+            json(dados: unknown) {
+              res.statusCode = this.statusCode;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify(dados));
+            },
           };
 
           try {
-            const { runChat } = await server.ssrLoadModule("/api/_lib/ai.ts");
-            const entrada = corpo ? JSON.parse(corpo) : {};
-            enviar(200, await runChat(entrada));
+            const modulo = await server.ssrLoadModule(`${rota}.ts`);
+            const entrada = corpo ? JSON.parse(corpo) : undefined;
+            await modulo.default({ method: req.method, body: entrada }, responder);
           } catch (erro) {
-            console.error("[api/chat]", erro);
-            enviar(500, {
-              error: erro instanceof Error ? erro.message : "Falha ao falar com o assistente.",
+            console.error(`[${rota}]`, erro);
+            responder.status(500).json({
+              error: erro instanceof Error ? erro.message : "Falha no servidor de desenvolvimento.",
             });
           }
         });
@@ -59,7 +70,7 @@ export default defineConfig(({ mode }) => {
         overlay: false,
       },
     },
-    plugins: [react(), apiChatDev(), mode === "development" && componentTagger()].filter(Boolean),
+    plugins: [react(), apiDev(), mode === "development" && componentTagger()].filter(Boolean),
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

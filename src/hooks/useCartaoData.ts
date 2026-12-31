@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabaseCartao } from '@/lib/supabase';
 import type { CartaoLancamento, CartaoNovoLancamento } from '@/lib/cartao';
+import type { ContaExtratoLancamento, ContaNovoExtrato } from '@/lib/extrato';
 
 // Camada de dados do ambiente "Meta Cartão" (tabelas cartao_lancamentos / cartao_metas).
 // Acesso aberto via chave anon (sem login), com atualização em tempo real.
@@ -10,6 +11,7 @@ export function useCartaoData() {
   const [lancamentos, setLancamentos] = useState<CartaoLancamento[]>([]);
   const [metas, setMetas] = useState<Record<string, number>>({});
   const [saldo, setSaldo] = useState<number | null>(null);
+  const [extrato, setExtrato] = useState<ContaExtratoLancamento[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -18,10 +20,11 @@ export function useCartaoData() {
       return;
     }
 
-    const [lancs, metasRes, saldoRes] = await Promise.all([
+    const [lancs, metasRes, saldoRes, extratoRes] = await Promise.all([
       supabaseCartao.from('cartao_lancamentos').select('id,descricao,valor,criado_em,parcela,grupo'),
       supabaseCartao.from('cartao_metas').select('mes,valor'),
       supabaseCartao.from('cartao_saldo').select('valor').eq('id', 1).maybeSingle(),
+      supabaseCartao.from('conta_extrato').select('id,data,descricao,valor,tipo').order('data', { ascending: false }),
     ]);
 
     if (lancs.data) {
@@ -33,6 +36,9 @@ export function useCartaoData() {
       setMetas(m);
     }
     if (saldoRes.data) setSaldo(Number(saldoRes.data.valor));
+    if (extratoRes.data) {
+      setExtrato(extratoRes.data.map(r => ({ ...r, valor: Number(r.valor) })) as ContaExtratoLancamento[]);
+    }
     setIsLoading(false);
   }, []);
 
@@ -48,6 +54,7 @@ export function useCartaoData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_lancamentos' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_metas' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_saldo' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conta_extrato' }, () => load())
       .subscribe();
 
     return () => {
@@ -98,5 +105,29 @@ export function useCartaoData() {
     await load();
   }, [load]);
 
-  return { lancamentos, metas, saldo, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue };
+  // Importa os lançamentos de um mês, substituindo o que já existia nesse mês.
+  // Assim, reimportar o mesmo extrato não duplica os gastos.
+  const importarExtrato = useCallback(async (mes: string, itens: ContaNovoExtrato[]) => {
+    if (!supabaseCartao) return;
+    const [ano, m] = mes.split('-').map(Number);
+    const ultimoDia = new Date(ano, m, 0).getDate();
+    await supabaseCartao
+      .from('conta_extrato')
+      .delete()
+      .gte('data', `${mes}-01`)
+      .lte('data', `${mes}-${String(ultimoDia).padStart(2, '0')}`);
+
+    if (itens.length) {
+      await supabaseCartao.from('conta_extrato').insert(itens);
+    }
+    await load();
+  }, [load]);
+
+  const removeExtrato = useCallback(async (id: string | number) => {
+    if (!supabaseCartao) return;
+    await supabaseCartao.from('conta_extrato').delete().eq('id', id);
+    await load();
+  }, [load]);
+
+  return { lancamentos, metas, saldo, extrato, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue, importarExtrato, removeExtrato };
 }

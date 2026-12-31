@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, CreditCard, Plus, Upload, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/types/finance';
 import { useCartaoData } from '@/hooks/useCartaoData';
+import { lerExtratoDoPdf } from '@/lib/extrato';
 import { cn } from '@/lib/utils';
 import {
   DIA_FECHAMENTO,
@@ -104,17 +105,21 @@ function GraficoMeses({
 }
 
 const MetaCartao = () => {
-  const { lancamentos, metas, saldo, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue } = useCartaoData();
+  const { lancamentos, metas, saldo, extrato, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue, importarExtrato, removeExtrato } = useCartaoData();
 
   const [viewKey, setViewKey] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [descricao, setDescricao] = useState('');
   const [parcelas, setParcelas] = useState('1');
   const [metaInput, setMetaInput] = useState('');
-  const [saldoInput, setSaldoInput] = useState('');
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [listaAberta, setListaAberta] = useState(false);
+  const [extratoAberto, setExtratoAberto] = useState(false);
+  const [lendoExtrato, setLendoExtrato] = useState(false);
+  const [erroExtrato, setErroExtrato] = useState<string | null>(null);
+  const [avisoExtrato, setAvisoExtrato] = useState<string | null>(null);
   const metaInputRef = useRef<HTMLInputElement>(null);
-  const saldoInputRef = useRef<HTMLInputElement>(null);
+  const arquivoExtratoRef = useRef<HTMLInputElement>(null);
 
   const hoje = new Date();
   const chave = viewKey ?? faturaKey(hoje);
@@ -137,6 +142,13 @@ const MetaCartao = () => {
     [lancamentos, chave],
   );
 
+  // Gastos do mês corrente trazidos do extrato importado (em ordem de data).
+  const mesCorrente = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+  const extratoDoMes = useMemo(
+    () => extrato.filter(e => e.data.slice(0, 7) === mesCorrente).sort((a, b) => a.data.localeCompare(b.data)),
+    [extrato, mesCorrente],
+  );
+
   const total = porMes[chave] || 0;
   const meta = metas[chave] || 0;
   const ciclo = cicloDaFatura(chave);
@@ -150,12 +162,6 @@ const MetaCartao = () => {
       setMetaInput(meta > 0 ? meta.toFixed(2).replace('.', ',') : '');
     }
   }, [chave, meta]);
-
-  useEffect(() => {
-    if (document.activeElement !== saldoInputRef.current) {
-      setSaldoInput(saldo != null ? saldo.toFixed(2).replace('.', ',') : '');
-    }
-  }, [saldo]);
 
   const shift = (n: number) => {
     const d = new Date(ano, mes - 1 + n, 1);
@@ -218,12 +224,44 @@ const MetaCartao = () => {
     metaInputRef.current?.blur();
   };
 
-  const handleSaldo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const v = parseValor(saldoInput);
-    if (!isFinite(v) || v < 0) return;
-    await setSaldoValue(v);
-    saldoInputRef.current?.blur();
+  // Lê o PDF do extrato (IA), grava os gastos do mês corrente e atualiza o saldo.
+  const handleArquivoExtrato = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo
+    if (!arquivo) return;
+
+    setErroExtrato(null);
+    setAvisoExtrato(null);
+    setLendoExtrato(true);
+    try {
+      const lido = await lerExtratoDoPdf(arquivo);
+      const doMesCorrente = lido.lancamentos.filter(l => l.data.slice(0, 7) === mesCorrente);
+
+      if (doMesCorrente.length === 0) {
+        setErroExtrato('O extrato não tem lançamentos no mês corrente.');
+        return;
+      }
+
+      await importarExtrato(
+        mesCorrente,
+        doMesCorrente.map(l => ({ data: l.data, descricao: l.descricao, valor: l.valor, tipo: l.tipo })),
+      );
+
+      let mensagem = `${doMesCorrente.length} lançamentos importados do mês corrente.`;
+      if (lido.saldo_final != null) {
+        await setSaldoValue(lido.saldo_final);
+        mensagem += ` Saldo atualizado para ${formatCurrency(lido.saldo_final)}.`;
+      } else {
+        mensagem += ' O extrato não trouxe o saldo final, então o saldo não foi alterado.';
+      }
+
+      setAvisoExtrato(mensagem);
+      setExtratoAberto(true);
+    } catch (erro) {
+      setErroExtrato(erro instanceof Error ? erro.message : 'Não foi possível ler o extrato.');
+    } finally {
+      setLendoExtrato(false);
+    }
   };
 
   const confirmarAcao = async (key: string, acao: () => Promise<void>) => {
@@ -258,18 +296,43 @@ const MetaCartao = () => {
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Fatura do cartão</span>
-              <div className="text-4xl sm:text-5xl font-bold font-display tabular-nums text-destructive">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
+            <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 sm:p-4 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Fatura do cartão
+                </span>
+              </div>
+              <div className="mt-2 text-[clamp(0.9rem,4.3vw,1.5rem)] font-bold font-display tabular-nums whitespace-nowrap leading-none text-destructive">
                 {formatCurrency(total)}
               </div>
             </div>
-            <div className="space-y-1 text-right">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Saldo em conta</span>
+
+            <div
+              className={cn(
+                'rounded-xl border p-3 sm:p-4 min-w-0',
+                saldo == null
+                  ? 'border-border bg-card'
+                  : saldo < 0
+                    ? 'border-destructive/20 bg-destructive/5'
+                    : 'border-success/20 bg-success/5',
+              )}
+            >
+              <div className="flex items-center gap-1.5">
+                <Wallet
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    saldo == null ? 'text-muted-foreground' : saldo < 0 ? 'text-destructive' : 'text-success',
+                  )}
+                />
+                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Saldo em conta
+                </span>
+              </div>
               <div
                 className={cn(
-                  'text-4xl sm:text-5xl font-bold font-display tabular-nums',
+                  'mt-2 text-[clamp(0.9rem,4.3vw,1.5rem)] font-bold font-display tabular-nums whitespace-nowrap leading-none',
                   saldo == null ? 'text-muted-foreground' : saldo < 0 ? 'text-destructive' : 'text-success',
                 )}
               >
@@ -277,30 +340,98 @@ const MetaCartao = () => {
               </div>
             </div>
           </div>
-          <div className="text-sm text-muted-foreground">{periodo}</div>
+          <div className="text-xs text-muted-foreground text-center pt-1">{periodo}</div>
         </header>
 
         <section className="bg-card rounded-xl border border-border p-4 space-y-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Atualizar saldo em conta corrente
+            Saldo em conta corrente
           </span>
-          <form onSubmit={handleSaldo} className="flex gap-2">
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
-              <Input
-                ref={saldoInputRef}
-                value={saldoInput}
-                onChange={e => setSaldoInput(e.target.value)}
-                inputMode="decimal"
-                placeholder="Saldo atual"
-                aria-label="Saldo em conta corrente"
-                className="pl-10 tabular-nums"
-              />
-            </div>
-            <Button type="submit" variant="outline">
-              Salvar
+
+          <div className="space-y-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-1.5"
+              disabled={lendoExtrato}
+              onClick={() => arquivoExtratoRef.current?.click()}
+            >
+              <Upload className="w-4 h-4" />
+              {lendoExtrato ? 'Lendo o extrato…' : 'Importar extrato'}
             </Button>
-          </form>
+            <input
+              ref={arquivoExtratoRef}
+              type="file"
+              accept="application/pdf"
+              className="hidden"
+              onChange={handleArquivoExtrato}
+            />
+
+            {erroExtrato && <p className="text-xs text-destructive">{erroExtrato}</p>}
+            {avisoExtrato && <p className="text-xs text-success">{avisoExtrato}</p>}
+
+            <div className="space-y-1">
+              <button
+                type="button"
+                aria-expanded={extratoAberto}
+                onClick={() => setExtratoAberto(a => !a)}
+                className="flex w-full items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <span className="flex items-center gap-1.5">
+                  <ChevronDown className={cn('w-4 h-4 transition-transform', extratoAberto && 'rotate-180')} />
+                  Gastos do mês
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                    {extratoDoMes.length}
+                  </span>
+                </span>
+                <span className="text-[11px] font-medium normal-case tracking-normal">
+                  {extratoAberto ? 'Ocultar' : 'Mostrar'}
+                </span>
+              </button>
+
+              {extratoAberto &&
+                (extratoDoMes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-2">
+                    Nenhum gasto importado neste mês. Use "Importar extrato" para trazer os lançamentos do PDF.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {extratoDoMes.map(l => {
+                      const [a, m, d] = l.data.split('-');
+                      return (
+                        <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
+                          <div className="flex flex-col gap-0.5 min-w-0">
+                            <span className="font-semibold break-words">{l.descricao}</span>
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                              {d}/{m}/{a}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={cn(
+                                'font-semibold tabular-nums',
+                                l.valor < 0 ? 'text-destructive' : 'text-success',
+                              )}
+                            >
+                              {formatCurrency(l.valor)}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className={confirmando === `e:${l.id}` ? 'border-destructive text-destructive' : ''}
+                              onClick={() => confirmarAcao(`e:${l.id}`, () => removeExtrato(l.id))}
+                            >
+                              {confirmando === `e:${l.id}` ? 'Confirmar?' : 'Excluir'}
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ))}
+            </div>
+          </div>
         </section>
 
         <form onSubmit={handleAdd} className="bg-card rounded-xl border border-border p-4 space-y-3">
@@ -342,6 +473,74 @@ const MetaCartao = () => {
               className="w-20 text-center"
             />
             <span className="text-xs text-muted-foreground tabular-nums">{parcInfo}</span>
+          </div>
+
+          <div className="border-t border-border pt-3 space-y-1">
+            <button
+              type="button"
+              aria-expanded={listaAberta}
+              onClick={() => setListaAberta(a => !a)}
+              className="flex w-full items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <span className="flex items-center gap-1.5">
+                <ChevronDown className={cn('w-4 h-4 transition-transform', listaAberta && 'rotate-180')} />
+                Lançamentos do mês
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                  {doMes.length}
+                </span>
+              </span>
+              <span className="text-[11px] font-medium normal-case tracking-normal">
+                {listaAberta ? 'Ocultar' : 'Mostrar'}
+              </span>
+            </button>
+
+            {listaAberta &&
+              (doMes.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-2">Nenhuma compra lançada neste mês.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {doMes.map(l => {
+                    const d = new Date(l.criado_em);
+                    const dia = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                    const grupo = l.grupo;
+                    return (
+                      <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          {l.descricao && <span className="font-semibold break-words">{l.descricao}</span>}
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {dia} · {hora}
+                            {l.parcela ? ` · parcela ${l.parcela}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className={confirmando === String(l.id) ? 'border-destructive text-destructive' : ''}
+                            onClick={() => confirmarAcao(String(l.id), () => remove(l.id))}
+                          >
+                            {confirmando === String(l.id) ? 'Confirmar?' : 'Excluir'}
+                          </Button>
+                          {grupo && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className={confirmando === `g:${grupo}` ? 'border-destructive text-destructive' : ''}
+                              onClick={() => confirmarAcao(`g:${grupo}`, () => removeGrupo(grupo))}
+                            >
+                              {confirmando === `g:${grupo}` ? 'Confirmar?' : 'Todas'}
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
           </div>
         </form>
 
@@ -409,53 +608,6 @@ const MetaCartao = () => {
           <GraficoMeses porMes={porMes} ano={ano} sel={chave} onSelect={setViewKey} />
         </section>
 
-        <section className="bg-card rounded-xl border border-border p-4 space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lançamentos do mês</span>
-          {doMes.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-2">Nenhuma compra lançada neste mês.</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {doMes.map(l => {
-                const d = new Date(l.criado_em);
-                const dia = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-                const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                const grupo = l.grupo;
-                return (
-                  <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="flex flex-col gap-0.5 min-w-0">
-                      {l.descricao && <span className="font-semibold break-words">{l.descricao}</span>}
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {dia} · {hora}
-                        {l.parcela ? ` · parcela ${l.parcela}` : ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className={confirmando === String(l.id) ? 'border-destructive text-destructive' : ''}
-                        onClick={() => confirmarAcao(String(l.id), () => remove(l.id))}
-                      >
-                        {confirmando === String(l.id) ? 'Confirmar?' : 'Excluir'}
-                      </Button>
-                      {grupo && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className={confirmando === `g:${grupo}` ? 'border-destructive text-destructive' : ''}
-                          onClick={() => confirmarAcao(`g:${grupo}`, () => removeGrupo(grupo))}
-                        >
-                          {confirmando === `g:${grupo}` ? 'Confirmar?' : 'Todas'}
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
       </main>
     </div>
   );
