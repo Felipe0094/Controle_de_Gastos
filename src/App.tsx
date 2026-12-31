@@ -5,7 +5,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index.tsx";
 import ManageExpenses from "./pages/ManageExpenses.tsx";
+import MetaCartao from "./pages/MetaCartao.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import { EnvironmentBar } from "@/components/EnvironmentBar";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -203,15 +205,29 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <AuthGate>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<Index />} />
-            <Route path="/despesas" element={<ManageExpenses />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthGate>
+      <BrowserRouter>
+        <EnvironmentBar />
+        <Routes>
+          <Route path="/cartao" element={<MetaCartao />} />
+          <Route
+            path="/"
+            element={
+              <AuthGate>
+                <Index />
+              </AuthGate>
+            }
+          />
+          <Route
+            path="/despesas"
+            element={
+              <AuthGate>
+                <ManageExpenses />
+              </AuthGate>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
 );

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { ExpenseSchedule, FinancialData, PaymentStatus, generateId, MonthKey, PaymentCategory, ExpenseType, isExpenseActiveForMonth } from '@/types/finance';
+import { FinancialData, PaymentStatus, generateId, PaymentCategory, ExpenseType } from '@/types/finance';
 import { supabase } from '@/lib/supabase';
 import { toast } from '@/hooks/use-toast';
 
@@ -16,10 +16,11 @@ function getDefaultData(): FinancialData {
 function migrateData(data: FinancialData): FinancialData {
   return {
     ...data,
-    expenses: data.expenses.map(e => ({
-      ...e,
-      type: e.type || 'fixed',
-    })),
+    expenses: data.expenses.map(e => {
+      const legacyType = e.type as string;
+      const type: ExpenseType = legacyType === 'variable' || legacyType === 'temporary' ? 'variable' : 'fixed';
+      return { id: e.id, name: e.name, category: e.category, type, amounts: e.amounts, status: e.status };
+    }),
   };
 }
 
@@ -320,38 +321,18 @@ export function useFinancialData() {
     }));
   }, [updateSelectedYearData]);
 
-  const addExpense = useCallback((name: string, category: PaymentCategory, type: ExpenseType = 'fixed', schedule?: ExpenseSchedule, targetYear?: number) => {
-    const normalizedSchedule: ExpenseSchedule =
-      type === 'temporary'
-        ? {
-            startMonthKey: (schedule?.startMonthKey ?? 'jan') as MonthKey,
-            months: schedule?.months ?? 1,
-          }
-        : {
-            startMonthKey: 'jan',
-            months: 12,
-          };
+  const addExpense = useCallback((name: string, category: PaymentCategory, type: ExpenseType = 'fixed', targetYear?: number) => {
     const year = typeof targetYear === 'number' ? targetYear : store.selectedYear;
     updateYearData(year, prev => ({
       ...prev,
-      expenses: [...prev.expenses, { id: generateId(), name, category, type, schedule: normalizedSchedule, amounts: {}, status: {} }],
+      expenses: [...prev.expenses, { id: generateId(), name, category, type, amounts: {}, status: {} }],
     }));
   }, [store.selectedYear, updateYearData]);
 
-  const updateExpense = useCallback((id: string, name: string, category: PaymentCategory, type: ExpenseType, schedule?: ExpenseSchedule) => {
-    const normalizedSchedule: ExpenseSchedule =
-      type === 'temporary'
-        ? {
-            startMonthKey: (schedule?.startMonthKey ?? 'jan') as MonthKey,
-            months: schedule?.months ?? 1,
-          }
-        : {
-            startMonthKey: 'jan',
-            months: 12,
-          };
+  const updateExpense = useCallback((id: string, name: string, category: PaymentCategory, type: ExpenseType) => {
     updateSelectedYearData(prev => ({
       ...prev,
-      expenses: prev.expenses.map(e => (e.id === id ? { ...e, name, category, type, schedule: normalizedSchedule } : e)),
+      expenses: prev.expenses.map(e => (e.id === id ? { ...e, name, category, type } : e)),
     }));
   }, [updateSelectedYearData]);
 
@@ -383,9 +364,7 @@ export function useFinancialData() {
   }, [getTotalIncome, getTotalExpenses]);
 
   const getUnpaidExpenses = useCallback((monthKey: string) => {
-    const mk = monthKey as MonthKey;
     return data.expenses.filter(e => {
-      if (!isExpenseActiveForMonth(e, mk)) return false;
       const status = e.status[monthKey];
       return status !== 'paid' && status !== 'exempt';
     });

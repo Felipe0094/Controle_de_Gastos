@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useFinancialData } from '@/hooks/useFinancialData';
-import { Expense, MonthKey, MONTH_KEYS, MONTHS, PaymentCategory, CATEGORIES, ExpenseType } from '@/types/finance';
+import { Expense, PaymentCategory, CATEGORIES, ExpenseType, EXPENSE_TYPES, EXPENSE_TYPE_LABELS } from '@/types/finance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,15 +22,10 @@ const ManageExpenses = () => {
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState<PaymentCategory>('BOLETOS');
   const [newType, setNewType] = useState<ExpenseType>('fixed');
-  const [newStartMonthKey, setNewStartMonthKey] = useState<MonthKey>('jan');
-  const [newDurationMonths, setNewDurationMonths] = useState('1');
-  const [newTargetYear, setNewTargetYear] = useState(() => String(finance.data.year));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editCategory, setEditCategory] = useState<PaymentCategory>('BOLETOS');
   const [editType, setEditType] = useState<ExpenseType>('fixed');
-  const [editStartMonthKey, setEditStartMonthKey] = useState<MonthKey>('jan');
-  const [editDurationMonths, setEditDurationMonths] = useState('1');
   const [newIncomeName, setNewIncomeName] = useState('');
 
   if (finance.isLoading) {
@@ -39,16 +34,7 @@ const ManageExpenses = () => {
 
   const handleAdd = () => {
     if (!newName.trim()) return;
-    if (newType === 'temporary') {
-      const parsedMonths = parseInt(newDurationMonths, 10);
-      if (!Number.isFinite(parsedMonths)) return;
-      const parsedYear = parseInt(newTargetYear, 10);
-      if (!Number.isFinite(parsedYear)) return;
-      const months = Math.min(12, Math.max(1, parsedMonths));
-      finance.addExpense(newName.trim(), newCategory, newType, { startMonthKey: newStartMonthKey, months }, parsedYear);
-    } else {
-      finance.addExpense(newName.trim(), newCategory, newType);
-    }
+    finance.addExpense(newName.trim(), newCategory, newType);
     setNewName('');
   };
 
@@ -63,47 +49,17 @@ const ManageExpenses = () => {
     setEditName(expense.name);
     setEditCategory(expense.category);
     setEditType(expense.type);
-
-    if (expense.type === 'temporary') {
-      if (expense.schedule) {
-        setEditStartMonthKey(expense.schedule.startMonthKey);
-        setEditDurationMonths(String(expense.schedule.months));
-        return;
-      }
-
-      const activeMonthIndexes = MONTH_KEYS.map((k, i) => {
-        const amount = expense.amounts[k] || 0;
-        const status = expense.status[k];
-        return amount > 0 || status ? i : -1;
-      }).filter(i => i >= 0);
-
-      const startIndex = activeMonthIndexes[0] ?? 0;
-      const endIndex = activeMonthIndexes[activeMonthIndexes.length - 1] ?? startIndex;
-      setEditStartMonthKey(MONTH_KEYS[startIndex] as MonthKey);
-      setEditDurationMonths(String(endIndex - startIndex + 1));
-      return;
-    }
-
-    setEditStartMonthKey('jan');
-    setEditDurationMonths('12');
   };
 
   const handleEditSave = () => {
     if (editingId && editName.trim()) {
-      if (editType === 'temporary') {
-        const parsedMonths = parseInt(editDurationMonths, 10);
-        if (!Number.isFinite(parsedMonths)) return;
-        const months = Math.min(12, Math.max(1, parsedMonths));
-        finance.updateExpense(editingId, editName.trim(), editCategory, editType, { startMonthKey: editStartMonthKey, months });
-      } else {
-        finance.updateExpense(editingId, editName.trim(), editCategory, editType);
-      }
+      finance.updateExpense(editingId, editName.trim(), editCategory, editType);
     }
     setEditingId(null);
   };
 
   const fixedExpenses = finance.data.expenses.filter(e => e.type === 'fixed');
-  const temporaryExpenses = finance.data.expenses.filter(e => e.type === 'temporary');
+  const variableExpenses = finance.data.expenses.filter(e => e.type === 'variable');
 
   const renderExpenseList = (items: typeof finance.data.expenses) => {
     if (items.length === 0) {
@@ -148,31 +104,11 @@ const ManageExpenses = () => {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="fixed">Fixa</SelectItem>
-                        <SelectItem value="temporary">Temporária</SelectItem>
+                        {EXPENSE_TYPES.map(t => (
+                          <SelectItem key={t} value={t}>{EXPENSE_TYPE_LABELS[t]}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
-                    {editType === 'temporary' && (
-                      <>
-                        <Select value={editStartMonthKey} onValueChange={v => setEditStartMonthKey(v as MonthKey)}>
-                          <SelectTrigger className="h-7 w-28 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {MONTH_KEYS.map((k, i) => (
-                              <SelectItem key={k} value={k}>{MONTHS[i]}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Input
-                          value={editDurationMonths}
-                          onChange={e => setEditDurationMonths(e.target.value)}
-                          className="h-7 w-20 text-xs"
-                          inputMode="numeric"
-                          placeholder="Meses"
-                        />
-                      </>
-                    )}
                     <Button size="icon" className="h-7 w-7" onClick={handleEditSave}>
                       <Check className="w-3.5 h-3.5" />
                     </Button>
@@ -279,8 +215,9 @@ const ManageExpenses = () => {
               <Select value={newType} onValueChange={v => setNewType(v as ExpenseType)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="fixed">Fixa</SelectItem>
-                  <SelectItem value="temporary">Temporária</SelectItem>
+                  {EXPENSE_TYPES.map(t => (
+                    <SelectItem key={t} value={t}>{EXPENSE_TYPE_LABELS[t]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -290,39 +227,6 @@ const ManageExpenses = () => {
               </Button>
             </div>
           </div>
-          {newType === 'temporary' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <Label className="text-xs">Mês inicial</Label>
-                <Select value={newStartMonthKey} onValueChange={v => setNewStartMonthKey(v as MonthKey)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {MONTH_KEYS.map((k, i) => (
-                      <SelectItem key={k} value={k}>{MONTHS[i]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label className="text-xs">Ano</Label>
-                <Input
-                  value={newTargetYear}
-                  onChange={e => setNewTargetYear(e.target.value)}
-                  inputMode="numeric"
-                  placeholder="Ex: 2026"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Duração (meses)</Label>
-                <Input
-                  value={newDurationMonths}
-                  onChange={e => setNewDurationMonths(e.target.value)}
-                  inputMode="numeric"
-                  placeholder="Ex: 3"
-                />
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Add income */}
@@ -350,13 +254,13 @@ const ManageExpenses = () => {
         <Tabs defaultValue="fixed">
           <TabsList className="w-full">
             <TabsTrigger value="fixed" className="flex-1">Despesas Fixas ({fixedExpenses.length})</TabsTrigger>
-            <TabsTrigger value="temporary" className="flex-1">Temporárias ({temporaryExpenses.length})</TabsTrigger>
+            <TabsTrigger value="variable" className="flex-1">Despesas Variáveis ({variableExpenses.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="fixed" className="space-y-3 mt-4">
             {renderExpenseList(fixedExpenses)}
           </TabsContent>
-          <TabsContent value="temporary" className="space-y-3 mt-4">
-            {renderExpenseList(temporaryExpenses)}
+          <TabsContent value="variable" className="space-y-3 mt-4">
+            {renderExpenseList(variableExpenses)}
           </TabsContent>
         </Tabs>
       </main>

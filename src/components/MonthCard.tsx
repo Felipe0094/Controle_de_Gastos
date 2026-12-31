@@ -1,4 +1,4 @@
-import { formatCurrency, CATEGORIES, MonthKey, MONTH_KEYS, PaymentCategory, PaymentStatus, isExpenseActiveForMonth } from '@/types/finance';
+import { formatCurrency, MONTH_KEYS, PaymentCategory, PaymentStatus, ExpenseType, EXPENSE_TYPES } from '@/types/finance';
 import { useFinancialData } from '@/hooks/useFinancialData';
 import { Check, Clock, AlertCircle, Trash2, DollarSign, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -92,20 +92,30 @@ export function MonthCard({ monthKey, monthName, finance }: MonthCardProps) {
     setEditingIncomeId(null);
   };
 
-  const categoryLabels: Record<PaymentCategory, string> = {
+  const paymentLabels: Record<PaymentCategory, string> = {
     BOLETOS: '📄 Boletos',
     PIX: '⚡ PIX',
     DEBITO: '🏧 Débito',
-    CARTAO_CREDITO: '💳 Cartão de Crédito',
+    CARTAO_CREDITO: '💳 Cartão',
     OUTROS: '📋 Outros',
   };
+
+  const sectionLabels: Record<ExpenseType, string> = {
+    fixed: '📌 Despesas Fixas',
+    variable: '🔄 Despesas Variáveis',
+  };
+
+  const totalIncome = finance.getTotalIncome(monthKey);
 
   return (
     <div className="space-y-4">
       {/* Receitas */}
       <div className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border bg-success/5">
+        <div className="px-4 py-3 border-b border-border bg-success/5 flex items-center justify-between">
           <h3 className="font-display font-semibold text-sm text-success">💰 Receitas — {monthName}</h3>
+          <span className="text-xs font-semibold text-success">
+            {totalIncome > 0 ? formatCurrency(totalIncome) : ''}
+          </span>
         </div>
         <div className="divide-y divide-border">
           {finance.data.incomes.map(income => {
@@ -180,22 +190,19 @@ export function MonthCard({ monthKey, monthName, finance }: MonthCardProps) {
         </div>
       </div>
 
-      {/* Despesas por categoria */}
-      {CATEGORIES.map(category => {
-        const mk = monthKey as MonthKey;
-        const expenses = finance.data.expenses.filter(e =>
-          e.category === category && isExpenseActiveForMonth(e, mk)
-        );
+      {/* Despesas por tipo (Fixa / Variável) */}
+      {EXPENSE_TYPES.map(type => {
+        const expenses = finance.data.expenses.filter(e => e.type === type);
         if (expenses.length === 0) return null;
 
-        const categoryTotal = expenses.reduce((sum, e) => sum + (e.amounts[monthKey] || 0), 0);
+        const sectionTotal = expenses.reduce((sum, e) => sum + (e.amounts[monthKey] || 0), 0);
 
         return (
-          <div key={category} className="bg-card rounded-xl border border-border overflow-hidden">
+          <div key={type} className="bg-card rounded-xl border border-border overflow-hidden">
             <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-              <h3 className="font-display font-semibold text-sm">{categoryLabels[category]}</h3>
+              <h3 className="font-display font-semibold text-sm">{sectionLabels[type]}</h3>
               <span className="text-xs font-semibold text-muted-foreground">
-                {categoryTotal > 0 ? formatCurrency(categoryTotal) : ''}
+                {sectionTotal > 0 ? formatCurrency(sectionTotal) : ''}
               </span>
             </div>
             <div className="divide-y divide-border">
@@ -222,9 +229,9 @@ export function MonthCard({ monthKey, monthName, finance }: MonthCardProps) {
                         {config.label}
                       </div>
                       <span className="text-sm truncate">{expense.name}</span>
-                      {expense.type === 'temporary' && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">temp</span>
-                      )}
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                        {paymentLabels[expense.category]}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       {isPaying || isEditingPaid ? (
