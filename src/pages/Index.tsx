@@ -2,6 +2,7 @@ import { MONTH_KEYS, MONTHS } from '@/types/finance';
 import { useFinancialData } from '@/hooks/useFinancialData';
 import { MonthCard } from '@/components/MonthCard';
 import { SummaryCards } from '@/components/SummaryCards';
+import AssistenteIA from '@/components/AssistenteIA';
 import { useState } from 'react';
 import { Wallet, Settings, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -63,7 +64,7 @@ const Index = () => {
                   <ChevronRight className="w-4 h-4" />
                 </Button>
               </div>
-                <h1 className="text-xl font-bold font-display">Planejamento Financeiro</h1>
+                <h1 className="text-xl font-bold font-display">Controle de Gastos</h1>
               </div>
             </div>
           </div>
@@ -105,6 +106,7 @@ const Index = () => {
         </div>
 
         <SummaryCards monthKey={selectedMonth} monthName={monthName} finance={finance} />
+        <AssistenteIA />
         <MonthCard key={`${finance.data.year}-${selectedMonth}`} monthKey={selectedMonth} monthName={monthName} finance={finance} />
       </main>
     </div>
