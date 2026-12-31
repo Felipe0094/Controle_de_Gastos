@@ -9,6 +9,7 @@ import type { CartaoLancamento, CartaoNovoLancamento } from '@/lib/cartao';
 export function useCartaoData() {
   const [lancamentos, setLancamentos] = useState<CartaoLancamento[]>([]);
   const [metas, setMetas] = useState<Record<string, number>>({});
+  const [saldo, setSaldo] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -17,9 +18,10 @@ export function useCartaoData() {
       return;
     }
 
-    const [lancs, metasRes] = await Promise.all([
+    const [lancs, metasRes, saldoRes] = await Promise.all([
       supabaseCartao.from('cartao_lancamentos').select('id,descricao,valor,criado_em,parcela,grupo'),
       supabaseCartao.from('cartao_metas').select('mes,valor'),
+      supabaseCartao.from('cartao_saldo').select('valor').eq('id', 1).maybeSingle(),
     ]);
 
     if (lancs.data) {
@@ -30,6 +32,7 @@ export function useCartaoData() {
       metasRes.data.forEach(r => { m[r.mes] = Number(r.valor); });
       setMetas(m);
     }
+    if (saldoRes.data) setSaldo(Number(saldoRes.data.valor));
     setIsLoading(false);
   }, []);
 
@@ -44,6 +47,7 @@ export function useCartaoData() {
       .channel('cartao')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_lancamentos' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_metas' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_saldo' }, () => load())
       .subscribe();
 
     return () => {
@@ -84,5 +88,15 @@ export function useCartaoData() {
     await load();
   }, [load]);
 
-  return { lancamentos, metas, isLoading, add, remove, removeGrupo, setMeta };
+  // Saldo da conta corrente: valor único informativo, sem histórico.
+  // Mantém sempre a mesma linha (id = 1) e apenas sobrescreve o valor.
+  const setSaldoValue = useCallback(async (valor: number) => {
+    if (!supabaseCartao) return;
+    await supabaseCartao
+      .from('cartao_saldo')
+      .upsert({ id: 1, valor, atualizado_em: new Date().toISOString() }, { onConflict: 'id' });
+    await load();
+  }, [load]);
+
+  return { lancamentos, metas, saldo, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue };
 }

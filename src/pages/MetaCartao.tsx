@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/types/finance';
 import { useCartaoData } from '@/hooks/useCartaoData';
+import { cn } from '@/lib/utils';
 import {
   DIA_FECHAMENTO,
   MESES,
@@ -103,15 +104,17 @@ function GraficoMeses({
 }
 
 const MetaCartao = () => {
-  const { lancamentos, metas, isLoading, add, remove, removeGrupo, setMeta } = useCartaoData();
+  const { lancamentos, metas, saldo, isLoading, add, remove, removeGrupo, setMeta, setSaldoValue } = useCartaoData();
 
   const [viewKey, setViewKey] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [descricao, setDescricao] = useState('');
   const [parcelas, setParcelas] = useState('1');
   const [metaInput, setMetaInput] = useState('');
+  const [saldoInput, setSaldoInput] = useState('');
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const metaInputRef = useRef<HTMLInputElement>(null);
+  const saldoInputRef = useRef<HTMLInputElement>(null);
 
   const hoje = new Date();
   const chave = viewKey ?? faturaKey(hoje);
@@ -147,6 +150,12 @@ const MetaCartao = () => {
       setMetaInput(meta > 0 ? meta.toFixed(2).replace('.', ',') : '');
     }
   }, [chave, meta]);
+
+  useEffect(() => {
+    if (document.activeElement !== saldoInputRef.current) {
+      setSaldoInput(saldo != null ? saldo.toFixed(2).replace('.', ',') : '');
+    }
+  }, [saldo]);
 
   const shift = (n: number) => {
     const d = new Date(ano, mes - 1 + n, 1);
@@ -209,6 +218,14 @@ const MetaCartao = () => {
     metaInputRef.current?.blur();
   };
 
+  const handleSaldo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = parseValor(saldoInput);
+    if (!isFinite(v) || v < 0) return;
+    await setSaldoValue(v);
+    saldoInputRef.current?.blur();
+  };
+
   const confirmarAcao = async (key: string, acao: () => Promise<void>) => {
     if (confirmando === key) {
       setConfirmando(null);
@@ -241,12 +258,53 @@ const MetaCartao = () => {
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
-          <div className="text-4xl sm:text-5xl font-bold font-display tabular-nums">{formatCurrency(total)}</div>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Fatura do cartão</span>
+              <div className="text-4xl sm:text-5xl font-bold font-display tabular-nums text-destructive">
+                {formatCurrency(total)}
+              </div>
+            </div>
+            <div className="space-y-1 text-right">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Saldo em conta</span>
+              <div
+                className={cn(
+                  'text-4xl sm:text-5xl font-bold font-display tabular-nums',
+                  saldo == null ? 'text-muted-foreground' : saldo < 0 ? 'text-destructive' : 'text-success',
+                )}
+              >
+                {saldo != null ? formatCurrency(saldo) : '—'}
+              </div>
+            </div>
+          </div>
           <div className="text-sm text-muted-foreground">{periodo}</div>
         </header>
 
+        <section className="bg-card rounded-xl border border-border p-4 space-y-3">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Atualizar saldo em conta corrente
+          </span>
+          <form onSubmit={handleSaldo} className="flex gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
+              <Input
+                ref={saldoInputRef}
+                value={saldoInput}
+                onChange={e => setSaldoInput(e.target.value)}
+                inputMode="decimal"
+                placeholder="Saldo atual"
+                aria-label="Saldo em conta corrente"
+                className="pl-10 tabular-nums"
+              />
+            </div>
+            <Button type="submit" variant="outline">
+              Salvar
+            </Button>
+          </form>
+        </section>
+
         <form onSubmit={handleAdd} className="bg-card rounded-xl border border-border p-4 space-y-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nova compra</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nova compra no cartão de crédito</span>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
