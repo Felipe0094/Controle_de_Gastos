@@ -2,10 +2,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { CreditCard, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Ambientes do app. O principal ("Controle de Gastos", do cartão) fica na rota raiz.
+// Ambientes do app. O principal ("Gastos", do cartão) fica na rota raiz.
 const AMBIENTES = [
-  { key: 'cartao', label: 'Controle de Gastos', icon: CreditCard, path: '/' },
-  { key: 'gastos', label: 'Planejamento Financeiro', icon: Wallet, path: '/planejamento' },
+  { key: 'cartao', label: 'Gastos', icon: CreditCard, path: '/' },
+  { key: 'gastos', label: 'Planejamento', icon: Wallet, path: '/planejamento' },
 ] as const;
 
 // Seletor de ambiente sempre visível, em forma de dois botões.
