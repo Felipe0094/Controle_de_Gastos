@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/types/finance';
 import { useCartaoData } from '@/hooks/useCartaoData';
-import { lerExtratoDoPdf } from '@/lib/extrato';
+import { lerExtratoDoPdf, type ContaExtratoLancamento } from '@/lib/extrato';
 import { cn } from '@/lib/utils';
 import {
   DIA_FECHAMENTO,
@@ -142,12 +142,29 @@ const MetaCartao = () => {
     [lancamentos, chave],
   );
 
-  // Gastos do mês corrente trazidos do extrato importado (em ordem de data).
-  const mesCorrente = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
-  const extratoDoMes = useMemo(
-    () => extrato.filter(e => e.data.slice(0, 7) === mesCorrente).sort((a, b) => a.data.localeCompare(b.data)),
-    [extrato, mesCorrente],
-  );
+  // Lançamentos do extrato agrupados por mês (mês mais recente primeiro).
+  const extratoPorMes = useMemo(() => {
+    const grupos = new Map<string, ContaExtratoLancamento[]>();
+    extrato.forEach(e => {
+      const mesKey = e.data.slice(0, 7);
+      const lista = grupos.get(mesKey) ?? [];
+      lista.push(e);
+      grupos.set(mesKey, lista);
+    });
+
+    return [...grupos.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([mesKey, itens]) => {
+        const ordenados = [...itens].sort((a, b) => a.data.localeCompare(b.data));
+        const [ano, mes] = mesKey.split('-').map(Number);
+        return {
+          mesKey,
+          rotulo: `${MESES_LONGO[mes - 1]} de ${ano}`,
+          itens: ordenados,
+          gastos: ordenados.filter(i => i.valor < 0).reduce((s, i) => s + Math.abs(i.valor), 0),
+        };
+      });
+  }, [extrato]);
 
   const total = porMes[chave] || 0;
   const meta = metas[chave] || 0;
@@ -235,19 +252,17 @@ const MetaCartao = () => {
     setLendoExtrato(true);
     try {
       const lido = await lerExtratoDoPdf(arquivo);
-      const doMesCorrente = lido.lancamentos.filter(l => l.data.slice(0, 7) === mesCorrente);
 
-      if (doMesCorrente.length === 0) {
-        setErroExtrato('O extrato não tem lançamentos no mês corrente.');
+      if (lido.lancamentos.length === 0) {
+        setErroExtrato('Não encontrei lançamentos neste extrato.');
         return;
       }
 
       await importarExtrato(
-        mesCorrente,
-        doMesCorrente.map(l => ({ data: l.data, descricao: l.descricao, valor: l.valor, tipo: l.tipo })),
+        lido.lancamentos.map(l => ({ data: l.data, descricao: l.descricao, valor: l.valor, tipo: l.tipo })),
       );
 
-      let mensagem = `${doMesCorrente.length} lançamentos importados do mês corrente.`;
+      let mensagem = `${lido.lancamentos.length} lançamentos importados.`;
       if (lido.saldo_final != null) {
         await setSaldoValue(lido.saldo_final);
         mensagem += ` Saldo atualizado para ${formatCurrency(lido.saldo_final)}.`;
@@ -379,9 +394,9 @@ const MetaCartao = () => {
               >
                 <span className="flex items-center gap-1.5">
                   <ChevronDown className={cn('w-4 h-4 transition-transform', extratoAberto && 'rotate-180')} />
-                  Gastos do mês
+                  Gastos do extrato
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                    {extratoDoMes.length}
+                    {extrato.length}
                   </span>
                 </span>
                 <span className="text-[11px] font-medium normal-case tracking-normal">
@@ -390,45 +405,59 @@ const MetaCartao = () => {
               </button>
 
               {extratoAberto &&
-                (extratoDoMes.length === 0 ? (
+                (extratoPorMes.length === 0 ? (
                   <p className="text-sm text-muted-foreground py-2">
-                    Nenhum gasto importado neste mês. Use "Importar extrato" para trazer os lançamentos do PDF.
+                    Nenhum gasto importado. Use "Importar extrato" para trazer os lançamentos do PDF.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border">
-                    {extratoDoMes.map(l => {
-                      const [a, m, d] = l.data.split('-');
-                      return (
-                        <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                          <div className="flex flex-col gap-0.5 min-w-0">
-                            <span className="font-semibold break-words">{l.descricao}</span>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {d}/{m}/{a}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={cn(
-                                'font-semibold tabular-nums',
-                                l.valor < 0 ? 'text-destructive' : 'text-success',
-                              )}
-                            >
-                              {formatCurrency(l.valor)}
-                            </span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className={confirmando === `e:${l.id}` ? 'border-destructive text-destructive' : ''}
-                              onClick={() => confirmarAcao(`e:${l.id}`, () => removeExtrato(l.id))}
-                            >
-                              {confirmando === `e:${l.id}` ? 'Confirmar?' : 'Excluir'}
-                            </Button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <div className="space-y-4">
+                    {extratoPorMes.map(grupo => (
+                      <div key={grupo.mesKey} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {grupo.rotulo}
+                          </span>
+                          <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
+                            {formatCurrency(grupo.gastos)}
+                          </span>
+                        </div>
+                        <ul className="divide-y divide-border">
+                          {grupo.itens.map(l => {
+                            const [a, m, d] = l.data.split('-');
+                            return (
+                              <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
+                                <div className="flex flex-col gap-0.5 min-w-0">
+                                  <span className="font-semibold break-words">{l.descricao}</span>
+                                  <span className="text-xs text-muted-foreground tabular-nums">
+                                    {d}/{m}/{a}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span
+                                    className={cn(
+                                      'font-semibold tabular-nums',
+                                      l.valor < 0 ? 'text-destructive' : 'text-success',
+                                    )}
+                                  >
+                                    {formatCurrency(l.valor)}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className={confirmando === `e:${l.id}` ? 'border-destructive text-destructive' : ''}
+                                    onClick={() => confirmarAcao(`e:${l.id}`, () => removeExtrato(l.id))}
+                                  >
+                                    {confirmando === `e:${l.id}` ? 'Confirmar?' : 'Excluir'}
+                                  </Button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 ))}
             </div>
           </div>

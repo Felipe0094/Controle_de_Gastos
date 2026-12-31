@@ -105,21 +105,18 @@ export function useCartaoData() {
     await load();
   }, [load]);
 
-  // Importa os lançamentos de um mês, substituindo o que já existia nesse mês.
+  // Importa os lançamentos do extrato, substituindo o período já gravado.
   // Assim, reimportar o mesmo extrato não duplica os gastos.
-  const importarExtrato = useCallback(async (mes: string, itens: ContaNovoExtrato[]) => {
-    if (!supabaseCartao) return;
-    const [ano, m] = mes.split('-').map(Number);
-    const ultimoDia = new Date(ano, m, 0).getDate();
+  const importarExtrato = useCallback(async (itens: ContaNovoExtrato[]) => {
+    if (!supabaseCartao || !itens.length) return;
+    const datas = itens.map(i => i.data).sort();
     await supabaseCartao
       .from('conta_extrato')
       .delete()
-      .gte('data', `${mes}-01`)
-      .lte('data', `${mes}-${String(ultimoDia).padStart(2, '0')}`);
+      .gte('data', datas[0])
+      .lte('data', datas[datas.length - 1]);
 
-    if (itens.length) {
-      await supabaseCartao.from('conta_extrato').insert(itens);
-    }
+    await supabaseCartao.from('conta_extrato').insert(itens);
     await load();
   }, [load]);
 
