@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabaseCartao } from '@/lib/supabase';
 import type { CartaoLancamento, CartaoNovoLancamento } from '@/lib/cartao';
 
 // Camada de dados do ambiente "Meta Cartão" (tabelas cartao_lancamentos / cartao_metas).
 // Acesso aberto via chave anon (sem login), com atualização em tempo real.
+// Usa o cliente `supabaseCartao`, que ignora a sessão do Controle de Gastos:
+// as tabelas do cartão liberam acesso para o papel `anon` (não para `authenticated`).
 export function useCartaoData() {
   const [lancamentos, setLancamentos] = useState<CartaoLancamento[]>([]);
   const [metas, setMetas] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!supabase) {
+    if (!supabaseCartao) {
       setIsLoading(false);
       return;
     }
 
     const [lancs, metasRes] = await Promise.all([
-      supabase.from('cartao_lancamentos').select('id,descricao,valor,criado_em,parcela,grupo'),
-      supabase.from('cartao_metas').select('mes,valor'),
+      supabaseCartao.from('cartao_lancamentos').select('id,descricao,valor,criado_em,parcela,grupo'),
+      supabaseCartao.from('cartao_metas').select('mes,valor'),
     ]);
 
     if (lancs.data) {
@@ -32,25 +34,25 @@ export function useCartaoData() {
   }, []);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!supabaseCartao) {
       setIsLoading(false);
       return;
     }
 
     load();
-    const channel = supabase
+    const channel = supabaseCartao
       .channel('cartao')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_lancamentos' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cartao_metas' }, () => load())
       .subscribe();
 
     return () => {
-      supabase?.removeChannel(channel);
+      supabaseCartao?.removeChannel(channel);
     };
   }, [load]);
 
   const add = useCallback(async (itens: CartaoNovoLancamento[]) => {
-    if (!supabase) return;
+    if (!supabaseCartao) return;
     const rows = itens.map(i => ({
       descricao: i.descricao ?? null,
       valor: i.valor,
@@ -58,25 +60,25 @@ export function useCartaoData() {
       parcela: i.parcela ?? null,
       grupo: i.grupo ?? null,
     }));
-    await supabase.from('cartao_lancamentos').insert(rows);
+    await supabaseCartao.from('cartao_lancamentos').insert(rows);
     await load();
   }, [load]);
 
   const remove = useCallback(async (id: string | number) => {
-    if (!supabase) return;
-    await supabase.from('cartao_lancamentos').delete().eq('id', id);
+    if (!supabaseCartao) return;
+    await supabaseCartao.from('cartao_lancamentos').delete().eq('id', id);
     await load();
   }, [load]);
 
   const removeGrupo = useCallback(async (grupo: string) => {
-    if (!supabase) return;
-    await supabase.from('cartao_lancamentos').delete().eq('grupo', grupo);
+    if (!supabaseCartao) return;
+    await supabaseCartao.from('cartao_lancamentos').delete().eq('grupo', grupo);
     await load();
   }, [load]);
 
   const setMeta = useCallback(async (mes: string, valor: number) => {
-    if (!supabase) return;
-    await supabase
+    if (!supabaseCartao) return;
+    await supabaseCartao
       .from('cartao_metas')
       .upsert({ mes, valor, atualizado_em: new Date().toISOString() }, { onConflict: 'mes' });
     await load();

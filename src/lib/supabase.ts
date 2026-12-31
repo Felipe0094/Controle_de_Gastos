@@ -12,6 +12,29 @@ const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | unde
 export const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
+// Cliente dedicado ao ambiente "Meta Cartão".
+// As tabelas cartao_* liberam acesso para o papel `anon`. Como o app também faz
+// login (Controle de Gastos) no mesmo projeto, o cliente principal passa a enviar
+// o JWT do usuário (papel `authenticated`) e o RLS bloqueia as tabelas do cartão.
+// Este cliente nunca guarda sessão, para as consultas ao cartão seguirem como `anon`.
+const semSessao = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
+export const supabaseCartao =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          storage: semSessao,
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      })
+    : null;
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseUrl && supabaseAnonKey);
 }
