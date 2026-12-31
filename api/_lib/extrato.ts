@@ -98,6 +98,14 @@ function promptDoSistema(): string {
   ].join('\n');
 }
 
+// Modelos na ordem de preferência: se um estiver sobrecarregado, tentamos o próximo.
+const MODELOS = [MODELO, MODELO_RESERVA];
+// Tentativas por modelo. 429 (limite) e 5xx (instabilidade) costumam ser passageiros.
+const MAX_TENTATIVAS = 3;
+const ESPERA_BASE_MS = 500;
+
+const esperar = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 async function chamarGemini(apiKey: string, partes: Json[]): Promise<Json> {
   const payload = {
     systemInstruction: { parts: [{ text: promptDoSistema() }] },
@@ -110,7 +118,7 @@ async function chamarGemini(apiKey: string, partes: Json[]): Promise<Json> {
     },
   };
 
-  const tentar = async (modelo: string): Promise<Json> => {
+  const chamar = async (modelo: string): Promise<Json> => {
     const resposta = await fetch(`${ENDPOINT}/${modelo}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -124,16 +132,31 @@ async function chamarGemini(apiKey: string, partes: Json[]): Promise<Json> {
     return (await resposta.json()) as Json;
   };
 
-  try {
-    return await tentar(MODELO);
-  } catch (erro) {
-    const status = erro instanceof ErroGemini ? erro.status : 0;
-    if (status === 429 || status >= 500) {
-      console.warn(`[extrato] ${MODELO} respondeu ${status}; tentando ${MODELO_RESERVA}`);
-      return tentar(MODELO_RESERVA);
+  let ultimoErro: unknown;
+
+  for (const modelo of MODELOS) {
+    for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+      try {
+        return await chamar(modelo);
+      } catch (erro) {
+        ultimoErro = erro;
+        const status = erro instanceof ErroGemini ? erro.status : 0;
+        const passageiro = status === 429 || status >= 500;
+        // Erro definitivo (ex.: chave inválida, requisição malformada): não insiste.
+        if (!passageiro) throw erro;
+        if (tentativa < MAX_TENTATIVAS) {
+          await esperar(ESPERA_BASE_MS * 2 ** (tentativa - 1));
+        }
+      }
     }
-    throw erro;
+    console.warn(`[extrato] ${modelo} indisponível; tentando o modelo seguinte`);
   }
+
+  const status = ultimoErro instanceof ErroGemini ? ultimoErro.status : 0;
+  if (status === 429 || status >= 500) {
+    throw new Error('A IA está sobrecarregada agora. Aguarde alguns instantes e importe o extrato de novo.');
+  }
+  throw ultimoErro instanceof Error ? ultimoErro : new Error('Falha ao falar com a IA.');
 }
 
 const numero = (valor: unknown): number => {
