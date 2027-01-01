@@ -7,6 +7,7 @@
 
 import * as pdfjs from 'pdfjs-dist';
 import urlDoWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { apiUrl } from './apiUrl';
 
 pdfjs.GlobalWorkerOptions.workerSrc = urlDoWorker;
 
@@ -139,7 +140,7 @@ export async function lerExtratoDoPdf(arquivo: File, senha: string = SENHA_EXTRA
   // Com pouco texto o PDF é digitalizado: a leitura visual entra como apoio.
   const imagens = texto.trim().length < 200 ? await renderizarPaginas(documento) : [];
 
-  const resposta = await fetch('/api/extrato', {
+  const resposta = await fetch(apiUrl('/api/extrato'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ texto, imagens }),

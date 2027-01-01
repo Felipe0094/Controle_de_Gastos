@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Controle de Gastos</string>
+    <string name="title_activity_main">Controle de Gastos</string>
+    <string name="package_name">com.felipe.controledegastos</string>
+    <string name="custom_url_scheme">com.felipe.controledegastos</string>
+
+    <!-- Widget de tela inicial -->
+    <string name="widget_nome">Saldo e fatura</string>
+    <string name="widget_descricao">Mostra o saldo da conta e a fatura atual do cartão. Toque para abrir o app.</string>
+    <string name="widget_titulo">Controle de gastos</string>
+    <string name="widget_fatura">Fatura do cartão</string>
+    <string name="widget_saldo">Saldo em conta</string>
+    <string name="widget_vazio">—</string>
+</resources>

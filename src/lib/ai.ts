@@ -3,6 +3,7 @@
 // que roda no servidor (função da Vercel em produção, middleware do Vite no dev).
 
 import { supabase } from './supabase';
+import { apiUrl } from './apiUrl';
 
 export interface MensagemIA {
   role: 'user' | 'assistant';
@@ -19,7 +20,7 @@ async function tokenDaSessao(): Promise<string | undefined> {
 export async function perguntarParaIA(messages: MensagemIA[]): Promise<string> {
   const accessToken = await tokenDaSessao();
 
-  const resposta = await fetch('/api/chat', {
+  const resposta = await fetch(apiUrl('/api/chat'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages, accessToken }),

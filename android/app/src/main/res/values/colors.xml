@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cores do widget de tela inicial (espelham os tokens do app). -->
+    <color name="widget_fundo">#FFFFFFFF</color>
+    <color name="widget_rotulo">#FF6B7280</color>
+    <color name="widget_fatura">#FFDC2626</color>
+    <color name="widget_saldo_positivo">#FF16A34A</color>
+    <color name="widget_saldo_negativo">#FFDC2626</color>
+    <color name="widget_linha">#FFE5E7EB</color>
+</resources>

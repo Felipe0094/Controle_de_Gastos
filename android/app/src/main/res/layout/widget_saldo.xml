@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Layout do widget de tela inicial: fatura do cartão em destaque e o saldo
+     da conta logo abaixo. Todo o card abre o app ao ser tocado. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_raiz"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_fundo"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/widget_titulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_titulo"
+        android:textAllCaps="true"
+        android:textColor="@color/widget_rotulo"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_fatura_rotulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:maxLines="1"
+        android:text="@string/widget_fatura"
+        android:textColor="@color/widget_rotulo"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_fatura_valor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/widget_vazio"
+        android:textColor="@color/widget_fatura"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginBottom="10dp"
+        android:layout_marginTop="10dp"
+        android:background="@color/widget_linha" />
+
+    <TextView
+        android:id="@+id/widget_saldo_rotulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_saldo"
+        android:textColor="@color/widget_rotulo"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_saldo_valor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="@string/widget_vazio"
+        android:textColor="@color/widget_rotulo"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_atualizado"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="@color/widget_rotulo"
+        android:textSize="9sp" />
+
+</LinearLayout>
