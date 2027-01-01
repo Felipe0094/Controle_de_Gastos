@@ -140,10 +140,14 @@ export function useFinancialData() {
       const uid = userResult.user.id;
       setUserId(uid);
 
-      const [profileRes, yearsRes] = await Promise.all([
-        supabase.from('profiles').select('selected_year').eq('id', uid).maybeSingle(),
-        supabase.from('finance_year_data').select('year,data').eq('user_id', uid).order('year', { ascending: true }),
-      ]);
+      // Ao abrir, mostramos sempre o ano atual (não restauramos o último ano visto).
+      const anoAtual = new Date().getFullYear();
+
+      const yearsRes = await supabase
+        .from('finance_year_data')
+        .select('year,data')
+        .eq('user_id', uid)
+        .order('year', { ascending: true });
 
       if (cancelled) return;
 
@@ -156,20 +160,15 @@ export function useFinancialData() {
 
       const rows = yearsRes.data ?? [];
       if (rows.length === 0) {
-        const seedYear = profileRes.data?.selected_year ?? new Date().getFullYear();
-        const seed: FinancialData = { year: seedYear, incomes: [], expenses: [] };
-        setStore({ selectedYear: seedYear, byYear: { [String(seedYear)]: seed } });
+        const seed: FinancialData = { year: anoAtual, incomes: [], expenses: [] };
+        setStore({ selectedYear: anoAtual, byYear: { [String(anoAtual)]: seed } });
         setRemoteStatus('ready');
         isHydratingRef.current = false;
 
         const { error } = await supabase
           .from('finance_year_data')
-          .upsert([{ user_id: uid, year: seedYear, schema_version: 1, data: seed }], { onConflict: 'user_id,year' });
+          .upsert([{ user_id: uid, year: anoAtual, schema_version: 1, data: seed }], { onConflict: 'user_id,year' });
         if (error) toast({ title: 'Erro ao salvar dados', description: error.message, variant: 'destructive' });
-
-        if (!profileRes.error) {
-          await supabase.from('profiles').update({ selected_year: seedYear }).eq('id', uid);
-        }
         return;
       }
 
@@ -181,13 +180,13 @@ export function useFinancialData() {
         byYear[String(year)] = normalized;
       }
 
-      const profileYear = profileRes.data?.selected_year;
-      const selectedYear =
-        (typeof profileYear === 'number' && byYear[String(profileYear)] ? profileYear : undefined) ??
-        (byYear[String(storeRef.current.selectedYear)] ? storeRef.current.selectedYear : undefined) ??
-        (rows[0]?.year ?? new Date().getFullYear());
+      // Garante que o ano atual exista no store, criando-o a partir do ano mais recente.
+      if (!byYear[String(anoAtual)]) {
+        const template = byYear[String(rows[rows.length - 1].year)] ?? getDefaultData();
+        byYear[String(anoAtual)] = createYearData(template, anoAtual);
+      }
 
-      setStore({ selectedYear, byYear });
+      setStore({ selectedYear: anoAtual, byYear });
       setRemoteStatus('ready');
       isHydratingRef.current = false;
     })();

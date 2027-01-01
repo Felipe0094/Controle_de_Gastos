@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, CreditCard, Plus, Upload, Wallet } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Upload, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatCurrency } from '@/types/finance';
 import { useCartaoData } from '@/hooks/useCartaoData';
@@ -17,6 +18,9 @@ import {
   parseValor,
   type CartaoNovoLancamento,
 } from '@/lib/cartao';
+
+// Janela de exibição dos lançamentos do extrato de saldo, em dias.
+const DIAS_EXTRATO = 35;
 
 function GraficoMeses({
   porMes,
@@ -115,6 +119,9 @@ const MetaCartao = () => {
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [listaAberta, setListaAberta] = useState(false);
   const [extratoAberto, setExtratoAberto] = useState(false);
+  const [compraAberta, setCompraAberta] = useState(false);
+  const [extratoDialogoAberto, setExtratoDialogoAberto] = useState(false);
+  const [metaAberta, setMetaAberta] = useState(false);
   const [lendoExtrato, setLendoExtrato] = useState(false);
   const [erroExtrato, setErroExtrato] = useState<string | null>(null);
   const [avisoExtrato, setAvisoExtrato] = useState<string | null>(null);
@@ -142,10 +149,18 @@ const MetaCartao = () => {
     [lancamentos, chave],
   );
 
-  // Lançamentos do extrato agrupados por mês (mês mais recente primeiro).
+  // Exibimos apenas os lançamentos dos últimos 35 dias, a contar da data atual.
+  const extratoVisivel = useMemo(() => {
+    const agora = new Date();
+    const limite = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - DIAS_EXTRATO);
+    const limiteKey = `${limite.getFullYear()}-${String(limite.getMonth() + 1).padStart(2, '0')}-${String(limite.getDate()).padStart(2, '0')}`;
+    return extrato.filter(e => e.data >= limiteKey);
+  }, [extrato]);
+
+  // Lançamentos visíveis do extrato agrupados por mês (mês mais recente primeiro).
   const extratoPorMes = useMemo(() => {
     const grupos = new Map<string, ContaExtratoLancamento[]>();
-    extrato.forEach(e => {
+    extratoVisivel.forEach(e => {
       const mesKey = e.data.slice(0, 7);
       const lista = grupos.get(mesKey) ?? [];
       lista.push(e);
@@ -155,7 +170,7 @@ const MetaCartao = () => {
     return [...grupos.entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([mesKey, itens]) => {
-        const ordenados = [...itens].sort((a, b) => a.data.localeCompare(b.data));
+        const ordenados = [...itens].sort((a, b) => b.data.localeCompare(a.data));
         const [ano, mes] = mesKey.split('-').map(Number);
         return {
           mesKey,
@@ -164,15 +179,16 @@ const MetaCartao = () => {
           gastos: ordenados.filter(i => i.valor < 0).reduce((s, i) => s + Math.abs(i.valor), 0),
         };
       });
-  }, [extrato]);
+  }, [extratoVisivel]);
 
   const total = porMes[chave] || 0;
   const meta = metas[chave] || 0;
   const ciclo = cicloDaFatura(chave);
+  // Período de compras que forma a fatura, em formato curto para caber no card.
   const periodo =
     DIA_FECHAMENTO > 1
-      ? `De ${ciclo.diaIni} de ${MESES_LONGO[ciclo.mesIni - 1]} a ${ciclo.diaFim} de ${MESES_LONGO[ciclo.mesFim - 1]}`
-      : `De 1 a ${ciclo.diaFim} de ${MESES_LONGO[ciclo.mesFim - 1]}`;
+      ? `${ciclo.diaIni} ${MESES[ciclo.mesIni - 1]} – ${ciclo.diaFim} ${MESES[ciclo.mesFim - 1]}`
+      : `1 – ${ciclo.diaFim} ${MESES[ciclo.mesFim - 1]}`;
 
   useEffect(() => {
     if (document.activeElement !== metaInputRef.current) {
@@ -238,7 +254,7 @@ const MetaCartao = () => {
     const v = parseValor(metaInput);
     if (!(v > 0)) return;
     await setMeta(chave, v);
-    metaInputRef.current?.blur();
+    setMetaAberta(false);
   };
 
   // Lê o PDF do extrato (IA), grava os gastos do mês corrente e atualiza o saldo.
@@ -298,30 +314,30 @@ const MetaCartao = () => {
   return (
     <div className="min-h-screen bg-background">
       <main className="max-w-lg mx-auto px-4 py-6 space-y-5">
-        <header className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label="Mês anterior">
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Fatura de {MESES_LONGO[mes - 1]}
-              {ano !== hoje.getFullYear() ? ` ${ano}` : ''}
-            </span>
-            <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label="Próximo mês">
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
+        <header>
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 sm:p-4 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 shrink-0 text-destructive" />
-                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Fatura do cartão
-                </span>
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <CreditCard className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                  <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Fatura do cartão
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCompraAberta(true)}
+                  aria-label="Lançar compra no cartão"
+                  title="Lançar compra"
+                  className="shrink-0 rounded-md p-1 text-destructive transition-colors hover:bg-destructive/10"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
               <div className="mt-2 text-[clamp(0.9rem,4.3vw,1.5rem)] font-bold font-display tabular-nums whitespace-nowrap leading-none text-destructive">
                 {formatCurrency(total)}
               </div>
+              <div className="mt-1 truncate text-[10px] tabular-nums text-muted-foreground">{periodo}</div>
             </div>
 
             <div
@@ -334,16 +350,30 @@ const MetaCartao = () => {
                     : 'border-success/20 bg-success/5',
               )}
             >
-              <div className="flex items-center gap-1.5">
-                <Wallet
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Wallet
+                    className={cn(
+                      'w-3.5 h-3.5 shrink-0',
+                      saldo == null ? 'text-muted-foreground' : saldo < 0 ? 'text-destructive' : 'text-success',
+                    )}
+                  />
+                  <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Saldo em conta
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExtratoDialogoAberto(true)}
+                  aria-label="Importar extrato"
+                  title="Importar extrato"
                   className={cn(
-                    'w-3.5 h-3.5 shrink-0',
+                    'shrink-0 rounded-md p-1 transition-colors hover:bg-foreground/5',
                     saldo == null ? 'text-muted-foreground' : saldo < 0 ? 'text-destructive' : 'text-success',
                   )}
-                />
-                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Saldo em conta
-                </span>
+                >
+                  <Upload className="w-4 h-4" />
+                </button>
               </div>
               <div
                 className={cn(
@@ -355,13 +385,13 @@ const MetaCartao = () => {
               </div>
             </div>
           </div>
-          <div className="text-xs text-muted-foreground text-center pt-1">{periodo}</div>
         </header>
 
-        <section className="bg-card rounded-xl border border-border p-4 space-y-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Saldo em conta corrente
-          </span>
+        <Dialog open={extratoDialogoAberto} onOpenChange={setExtratoDialogoAberto}>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Saldo em conta corrente</DialogTitle>
+            </DialogHeader>
 
           <div className="space-y-3">
             <Button
@@ -396,7 +426,7 @@ const MetaCartao = () => {
                   <ChevronDown className={cn('w-4 h-4 transition-transform', extratoAberto && 'rotate-180')} />
                   Gastos do extrato
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                    {extrato.length}
+                    {extratoVisivel.length}
                   </span>
                 </span>
                 <span className="text-[11px] font-medium normal-case tracking-normal">
@@ -407,7 +437,9 @@ const MetaCartao = () => {
               {extratoAberto &&
                 (extratoPorMes.length === 0 ? (
                   <p className="text-sm text-muted-foreground py-2">
-                    Nenhum gasto importado. Use "Importar extrato" para trazer os lançamentos do PDF.
+                    {extrato.length === 0
+                      ? 'Nenhum gasto importado. Use "Importar extrato" para trazer os lançamentos do PDF.'
+                      : `Nenhum gasto nos últimos ${DIAS_EXTRATO} dias.`}
                   </p>
                 ) : (
                   <div className="space-y-4">
@@ -461,10 +493,15 @@ const MetaCartao = () => {
                 ))}
             </div>
           </div>
-        </section>
+          </DialogContent>
+        </Dialog>
 
-        <form onSubmit={handleAdd} className="bg-card rounded-xl border border-border p-4 space-y-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Nova compra no cartão de crédito</span>
+        <Dialog open={compraAberta} onOpenChange={setCompraAberta}>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Nova compra no cartão</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleAdd} className="space-y-3">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
@@ -571,12 +608,25 @@ const MetaCartao = () => {
                 </ul>
               ))}
           </div>
-        </form>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         <section className="bg-card rounded-xl border border-border p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Meta do mês</span>
-            <span className="text-lg font-bold font-display tabular-nums">{meta > 0 ? `${Math.round(pct * 100)}%` : '0%'}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-lg font-bold font-display tabular-nums">{meta > 0 ? `${Math.round(pct * 100)}%` : '0%'}</span>
+              <button
+                type="button"
+                onClick={() => setMetaAberta(true)}
+                aria-label="Editar meta do mês"
+                title="Editar meta"
+                className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-foreground/5"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <div
             className="h-4 rounded-full bg-muted border border-border overflow-hidden"
@@ -603,24 +653,57 @@ const MetaCartao = () => {
               <span className="text-muted-foreground">Defina uma meta para acompanhar.</span>
             )}
           </div>
-          <form onSubmit={handleMeta} className="flex gap-2">
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
-              <Input
-                ref={metaInputRef}
-                value={metaInput}
-                onChange={e => setMetaInput(e.target.value)}
-                inputMode="decimal"
-                placeholder="Meta de gastos"
-                aria-label="Meta de gastos do mês"
-                className="pl-10 tabular-nums"
-              />
-            </div>
-            <Button type="submit" variant="outline">
-              Salvar
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7 shrink-0"
+              onClick={() => shift(-1)}
+              aria-label="Mês anterior"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
             </Button>
-          </form>
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {MESES_LONGO[mes - 1]}
+              {ano !== hoje.getFullYear() ? ` ${ano}` : ''}
+            </span>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7 shrink-0"
+              onClick={() => shift(1)}
+              aria-label="Próximo mês"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
         </section>
+
+        <Dialog open={metaAberta} onOpenChange={setMetaAberta}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Meta do mês</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleMeta} className="flex gap-2">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">R$</span>
+                <Input
+                  ref={metaInputRef}
+                  value={metaInput}
+                  onChange={e => setMetaInput(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="Meta de gastos"
+                  aria-label="Meta de gastos do mês"
+                  className="pl-10 tabular-nums"
+                  autoFocus
+                />
+              </div>
+              <Button type="submit" variant="outline">
+                Salvar
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         <section className="bg-card rounded-xl border border-border p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">

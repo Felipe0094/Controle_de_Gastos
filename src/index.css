@@ -101,4 +101,22 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
   }
+  /* Respeita quem prefere menos movimento (acessibilidade). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Brilho sutil no topo da página, ancorado na cor primária. */
+  .page-glow {
+    background-image: radial-gradient(120% 42% at 50% 0%, hsl(var(--primary) / 0.07), transparent 62%);
+  }
 }
